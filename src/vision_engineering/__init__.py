@@ -1,0 +1,1 @@
+"""Core package for the Senior Computer Vision Engineering Masterclass."""
