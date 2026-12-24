@@ -3,51 +3,68 @@
 import numpy as np
 import pytest
 
-from vision_engineering.image import ColorSpace, ImageFrame, PixelValueRange
+from vision_engineering.image import ImageFrame, PixelFormat, PixelValueRange
 
 
 @pytest.mark.parametrize(
-    ("pixels", "color_space", "value_range"),
+    ("pixels", "pixel_format", "value_range"),
     [
         (
             np.zeros((4, 5), dtype=np.uint8),
-            ColorSpace.GRAYSCALE,
+            PixelFormat.GRAYSCALE,
             PixelValueRange(0, 255),
         ),
         (
             np.zeros((4, 5, 3), dtype=np.uint8),
-            ColorSpace.RGB,
+            PixelFormat.RGB,
+            PixelValueRange(0, 255),
+        ),
+        (
+            np.zeros((4, 5, 3), dtype=np.uint8),
+            PixelFormat.BGR,
             PixelValueRange(0, 255),
         ),
         (
             np.zeros((4, 5, 4), dtype=np.uint16),
-            ColorSpace.RGBA,
+            PixelFormat.RGBA,
+            PixelValueRange(0, 4095),
+        ),
+        (
+            np.zeros((4, 5, 4), dtype=np.uint16),
+            PixelFormat.BGRA,
             PixelValueRange(0, 4095),
         ),
         (
             np.zeros((4, 5, 3), dtype=np.float32),
-            ColorSpace.RGB,
+            PixelFormat.RGB,
             PixelValueRange(0.0, 1.0),
         ),
     ],
-    ids=["grayscale-uint8", "rgb-uint8", "rgba-uint16", "rgb-float32"],
+    ids=[
+        "grayscale-uint8",
+        "rgb-uint8",
+        "bgr-uint8",
+        "rgba-uint16",
+        "bgra-uint16",
+        "rgb-float32",
+    ],
 )
 def test_image_frame_accepts_valid_representations(
     pixels: np.ndarray,
-    color_space: ColorSpace,
+    pixel_format: PixelFormat,
     value_range: PixelValueRange,
 ) -> None:
     """Supported image representations are accepted without conversion."""
 
     frame = ImageFrame(
         pixels=pixels,
-        color_space=color_space,
+        pixel_format=pixel_format,
         value_range=value_range,
     )
 
     assert frame.pixels.shape == pixels.shape
     assert frame.pixels.dtype == pixels.dtype
-    assert frame.color_space is color_space
+    assert frame.pixel_format is pixel_format
     assert frame.value_range == value_range
     assert frame.height == pixels.shape[0]
     assert frame.width == pixels.shape[1]
@@ -59,55 +76,55 @@ def test_image_frame_rejects_non_numpy_input() -> None:
     with pytest.raises(TypeError, match="NumPy ndarray"):
         ImageFrame(
             pixels=[[0, 1], [2, 3]],
-            color_space=ColorSpace.GRAYSCALE,
+            pixel_format=PixelFormat.GRAYSCALE,
             value_range=PixelValueRange(0, 255),
         )
 
 
 @pytest.mark.parametrize(
-    ("shape", "color_space"),
+    ("shape", "pixel_format"),
     [
-        ((0, 5), ColorSpace.GRAYSCALE),
-        ((5, 0), ColorSpace.GRAYSCALE),
-        ((0, 5, 3), ColorSpace.RGB),
-        ((5, 0, 3), ColorSpace.RGB),
+        ((0, 5), PixelFormat.GRAYSCALE),
+        ((5, 0), PixelFormat.GRAYSCALE),
+        ((0, 5, 3), PixelFormat.RGB),
+        ((5, 0, 3), PixelFormat.RGB),
     ],
     ids=["zero-height-gray", "zero-width-gray", "zero-height-rgb", "zero-width-rgb"],
 )
 def test_image_frame_rejects_non_positive_dimensions(
     shape: tuple[int, ...],
-    color_space: ColorSpace,
+    pixel_format: PixelFormat,
 ) -> None:
     """Image dimensions must be positive."""
 
     with pytest.raises(ValueError, match="positive"):
         ImageFrame(
             pixels=np.zeros(shape, dtype=np.uint8),
-            color_space=color_space,
+            pixel_format=pixel_format,
             value_range=PixelValueRange(0, 255),
         )
 
 
 @pytest.mark.parametrize(
-    ("pixels", "color_space"),
+    ("pixels", "pixel_format"),
     [
-        (np.zeros((4, 5, 1), dtype=np.uint8), ColorSpace.GRAYSCALE),
-        (np.zeros((4, 5), dtype=np.uint8), ColorSpace.RGB),
-        (np.zeros((4, 5, 4), dtype=np.uint8), ColorSpace.RGB),
-        (np.zeros((4, 5, 3), dtype=np.uint8), ColorSpace.RGBA),
+        (np.zeros((4, 5, 1), dtype=np.uint8), PixelFormat.GRAYSCALE),
+        (np.zeros((4, 5), dtype=np.uint8), PixelFormat.RGB),
+        (np.zeros((4, 5, 4), dtype=np.uint8), PixelFormat.RGB),
+        (np.zeros((4, 5, 3), dtype=np.uint8), PixelFormat.RGBA),
     ],
     ids=["grayscale-3d", "rgb-2d", "rgb-four-channels", "rgba-three-channels"],
 )
-def test_image_frame_rejects_incorrect_channel_layout(
+def test_image_frame_rejects_incorrect_shape_for_pixel_format(
     pixels: np.ndarray,
-    color_space: ColorSpace,
+    pixel_format: PixelFormat,
 ) -> None:
-    """Image dimensions and channel counts must match the color space."""
+    """Image dimensions and channel counts must match the pixel format."""
 
     with pytest.raises(ValueError, match="layout|channels"):
         ImageFrame(
             pixels=pixels,
-            color_space=color_space,
+            pixel_format=pixel_format,
             value_range=PixelValueRange(0, 255),
         )
 
@@ -122,7 +139,7 @@ def test_image_frame_rejects_unsupported_dtypes(dtype: type) -> None:
     with pytest.raises(TypeError, match="dtype"):
         ImageFrame(
             pixels=np.zeros((4, 5), dtype=dtype),
-            color_space=ColorSpace.GRAYSCALE,
+            pixel_format=PixelFormat.GRAYSCALE,
             value_range=PixelValueRange(0, 255),
         )
 
@@ -135,7 +152,7 @@ def test_image_frame_rejects_pixels_outside_declared_range() -> None:
     with pytest.raises(ValueError, match="declared value range"):
         ImageFrame(
             pixels=pixels,
-            color_space=ColorSpace.GRAYSCALE,
+            pixel_format=PixelFormat.GRAYSCALE,
             value_range=PixelValueRange(0, 200),
         )
 
@@ -146,7 +163,7 @@ def test_image_frame_rejects_range_outside_dtype_limits() -> None:
     with pytest.raises(ValueError, match="dtype limits"):
         ImageFrame(
             pixels=np.zeros((4, 5), dtype=np.uint8),
-            color_space=ColorSpace.GRAYSCALE,
+            pixel_format=PixelFormat.GRAYSCALE,
             value_range=PixelValueRange(0, 256),
         )
 
@@ -158,7 +175,7 @@ def test_image_frame_accepts_reduced_uint16_sensor_range() -> None:
 
     frame = ImageFrame(
         pixels=pixels,
-        color_space=ColorSpace.GRAYSCALE,
+        pixel_format=PixelFormat.GRAYSCALE,
         value_range=PixelValueRange(0, 4095),
     )
 
@@ -178,7 +195,7 @@ def test_image_frame_rejects_non_finite_float_values(
     with pytest.raises(ValueError, match="finite"):
         ImageFrame(
             pixels=pixels,
-            color_space=ColorSpace.GRAYSCALE,
+            pixel_format=PixelFormat.GRAYSCALE,
             value_range=PixelValueRange(0.0, 1.0),
         )
 
@@ -190,7 +207,7 @@ def test_image_frame_does_not_share_mutable_input_memory() -> None:
 
     frame = ImageFrame(
         pixels=pixels,
-        color_space=ColorSpace.GRAYSCALE,
+        pixel_format=PixelFormat.GRAYSCALE,
         value_range=PixelValueRange(0, 255),
     )
 
@@ -204,7 +221,7 @@ def test_image_frame_exposes_read_only_pixels() -> None:
 
     frame = ImageFrame(
         pixels=np.zeros((4, 5), dtype=np.uint8),
-        color_space=ColorSpace.GRAYSCALE,
+        pixel_format=PixelFormat.GRAYSCALE,
         value_range=PixelValueRange(0, 255),
     )
 
@@ -272,14 +289,14 @@ def test_pixel_value_range_rejects_non_finite_boundaries(
 
 
 @pytest.mark.parametrize(
-    ("color_space", "value_range", "expected_message"),
+    ("pixel_format", "value_range", "expected_message"),
     [
-        ("rgb", PixelValueRange(0, 255), "color_space"),
-        (ColorSpace.RGB, (0, 255), "value_range"),
+        ("rgb", PixelValueRange(0, 255), "pixel_format"),
+        (PixelFormat.RGB, (0, 255), "value_range"),
     ],
 )
 def test_image_frame_rejects_invalid_metadata_types(
-    color_space: object,
+    pixel_format: object,
     value_range: object,
     expected_message: str,
 ) -> None:
@@ -288,7 +305,7 @@ def test_image_frame_rejects_invalid_metadata_types(
     with pytest.raises(TypeError, match=expected_message):
         ImageFrame(
             pixels=np.zeros((4, 5, 3), dtype=np.uint8),
-            color_space=color_space,
+            pixel_format=pixel_format,
             value_range=value_range,
         )
 
@@ -298,7 +315,7 @@ def test_image_frame_prevents_reenabling_pixel_writes() -> None:
 
     frame = ImageFrame(
         pixels=np.zeros((4, 5), dtype=np.uint8),
-        color_space=ColorSpace.GRAYSCALE,
+        pixel_format=PixelFormat.GRAYSCALE,
         value_range=PixelValueRange(0, 255),
     )
 
@@ -334,7 +351,7 @@ def test_image_frame_rejects_integer_range_exceeding_dtype_limits() -> None:
     with pytest.raises(ValueError, match="dtype limits"):
         ImageFrame(
             pixels=np.zeros((4, 5), dtype=np.uint8),
-            color_space=ColorSpace.GRAYSCALE,
+            pixel_format=PixelFormat.GRAYSCALE,
             value_range=value_range,
         )
 
@@ -373,7 +390,7 @@ def test_image_frame_rejects_ranges_outside_dtype_limits(
     with pytest.raises(ValueError, match="dtype limits"):
         ImageFrame(
             pixels=np.zeros((4, 5), dtype=dtype),
-            color_space=ColorSpace.GRAYSCALE,
+            pixel_format=PixelFormat.GRAYSCALE,
             value_range=value_range,
         )
 
@@ -383,9 +400,191 @@ def test_image_frame_public_pixels_cannot_be_made_writable() -> None:
 
     frame = ImageFrame(
         pixels=np.zeros((4, 5), dtype=np.uint8),
-        color_space=ColorSpace.GRAYSCALE,
+        pixel_format=PixelFormat.GRAYSCALE,
         value_range=PixelValueRange(0, 255),
     )
 
     with pytest.raises(ValueError):
         frame.pixels.setflags(write=True)
+
+
+@pytest.mark.parametrize(
+    (
+        "source_format",
+        "target_format",
+        "source_pixels",
+        "expected_pixels",
+    ),
+    [
+        (
+            PixelFormat.RGB,
+            PixelFormat.BGR,
+            np.array([[[10, 20, 30]]], dtype=np.uint8),
+            np.array([[[30, 20, 10]]], dtype=np.uint8),
+        ),
+        (
+            PixelFormat.BGR,
+            PixelFormat.RGB,
+            np.array([[[30, 20, 10]]], dtype=np.uint8),
+            np.array([[[10, 20, 30]]], dtype=np.uint8),
+        ),
+        (
+            PixelFormat.RGBA,
+            PixelFormat.BGRA,
+            np.array([[[10, 20, 30, 40]]], dtype=np.uint8),
+            np.array([[[30, 20, 10, 40]]], dtype=np.uint8),
+        ),
+        (
+            PixelFormat.BGRA,
+            PixelFormat.RGBA,
+            np.array([[[30, 20, 10, 40]]], dtype=np.uint8),
+            np.array([[[10, 20, 30, 40]]], dtype=np.uint8),
+        ),
+    ],
+    ids=["rgb-to-bgr", "bgr-to-rgb", "rgba-to-bgra", "bgra-to-rgba"],
+)
+def test_image_frame_reorders_channels_correctly(
+    source_format: PixelFormat,
+    target_format: PixelFormat,
+    source_pixels: np.ndarray,
+    expected_pixels: np.ndarray,
+) -> None:
+    """Channel reordering produces the requested pixel component order."""
+
+    frame = ImageFrame(
+        pixels=source_pixels,
+        pixel_format=source_format,
+        value_range=PixelValueRange(0, 255),
+    )
+
+    converted = frame.reorder_channels(target_format)
+
+    assert converted.pixel_format is target_format
+    np.testing.assert_array_equal(converted.pixels, expected_pixels)
+    np.testing.assert_array_equal(frame.pixels, source_pixels)
+
+
+def test_image_frame_channel_reordering_preserves_image_metadata() -> None:
+    """Channel reordering preserves dimensions, dtype, and value range."""
+
+    pixels = np.array(
+        [
+            [[1000, 2000, 3000], [4000, 2000, 1000]],
+            [[1500, 2500, 3500], [3500, 2500, 1500]],
+        ],
+        dtype=np.uint16,
+    )
+
+    frame = ImageFrame(
+        pixels=pixels,
+        pixel_format=PixelFormat.RGB,
+        value_range=PixelValueRange(0, 4095),
+    )
+
+    converted = frame.reorder_channels(PixelFormat.BGR)
+
+    assert converted.height == frame.height
+    assert converted.width == frame.width
+    assert converted.pixels.shape == frame.pixels.shape
+    assert converted.pixels.dtype == frame.pixels.dtype
+    assert converted.value_range == frame.value_range
+
+    np.testing.assert_array_equal(
+        converted.pixels,
+        pixels[..., ::-1],
+    )
+
+
+def test_image_frame_channel_reordering_preserves_float32_values() -> None:
+    """Floating-point channel values remain unchanged during reordering."""
+
+    pixels = np.array(
+        [[[0.1, 0.5, 0.9]]],
+        dtype=np.float32,
+    )
+
+    frame = ImageFrame(
+        pixels=pixels,
+        pixel_format=PixelFormat.RGB,
+        value_range=PixelValueRange(0.0, 1.0),
+    )
+
+    converted = frame.reorder_channels(PixelFormat.BGR)
+
+    assert converted.pixels.dtype == np.float32
+
+    np.testing.assert_array_equal(
+        converted.pixels,
+        pixels[..., ::-1],
+    )
+
+
+def test_image_frame_channel_reordering_returns_independent_storage() -> None:
+    """Reordering creates independently owned pixel storage."""
+
+    frame = ImageFrame(
+        pixels=np.array([[[10, 20, 30]]], dtype=np.uint8),
+        pixel_format=PixelFormat.RGB,
+        value_range=PixelValueRange(0, 255),
+    )
+
+    converted = frame.reorder_channels(PixelFormat.BGR)
+
+    assert not np.shares_memory(frame.pixels, converted.pixels)
+    assert frame.pixels.flags.writeable is False
+    assert converted.pixels.flags.writeable is False
+
+
+@pytest.mark.parametrize(
+    ("source_format", "target_format", "pixels"),
+    [
+        (
+            PixelFormat.GRAYSCALE,
+            PixelFormat.RGB,
+            np.zeros((4, 5), dtype=np.uint8),
+        ),
+        (
+            PixelFormat.RGB,
+            PixelFormat.RGBA,
+            np.zeros((4, 5, 3), dtype=np.uint8),
+        ),
+        (
+            PixelFormat.RGB,
+            PixelFormat.RGB,
+            np.zeros((4, 5, 3), dtype=np.uint8),
+        ),
+    ],
+    ids=[
+        "grayscale-to-rgb",
+        "rgb-to-rgba",
+        "same-format",
+    ],
+)
+def test_image_frame_rejects_unsupported_channel_reordering(
+    source_format: PixelFormat,
+    target_format: PixelFormat,
+    pixels: np.ndarray,
+) -> None:
+    """Only explicitly supported channel-reordering operations are allowed."""
+
+    frame = ImageFrame(
+        pixels=pixels,
+        pixel_format=source_format,
+        value_range=PixelValueRange(0, 255),
+    )
+
+    with pytest.raises(ValueError, match="Unsupported pixel format reordering"):
+        frame.reorder_channels(target_format)
+
+
+def test_image_frame_invalid_reordering_target() -> None:
+    """The requested target must be a PixelFormat."""
+
+    frame = ImageFrame(
+        pixels=np.zeros((4, 5, 3), dtype=np.uint8),
+        pixel_format=PixelFormat.RGB,
+        value_range=PixelValueRange(0, 255),
+    )
+
+    with pytest.raises(TypeError, match="PixelFormat"):
+        frame.reorder_channels("bgr")
