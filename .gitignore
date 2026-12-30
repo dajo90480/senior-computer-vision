@@ -32,3 +32,13 @@ Thumbs.db
 
 # Python package build metadata
 *.egg-info/
+
+# Build and distribution artifacts
+build/
+dist/
+*.egg
+*.whl
+
+# Additional test and tooling environments
+.tox/
+.nox/
